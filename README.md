@@ -24,6 +24,15 @@
 
 ### Windows
 
+[**Windows quick start guide**](docs/WINDOWS.md) · Installation, startup modes, billing and backups
+
+<details>
+<summary>Other languages</summary>
+
+[Slovenčina – návod pre Windows](QUICKSTART-SK.txt)
+
+</details>
+
 Run `INSTALL.bat` for Linked. Open Resolve with the linked desktop shortcut. The original taskbar and Start menu icons rely on a short scheduled check every minute. If tracking does not start, quit both apps and run `REPAIR-LINKED.bat`. To remove the check, run `DISABLE-LINKED-CHECK.bat`.
 
 Switch to Resident in Overview to run at login. Switching back disables login startup. Linked has independent start and close switches, both on by default. Turn off Close with Resolve to keep the panel open. Open `run.bat` to review past sessions.
@@ -55,7 +64,7 @@ Set a rate before your first session. Use distinct project names across librarie
 - Windows uses `%APPDATA%\ResolveEditTracker` and macOS uses `~/Library/Application Support/Stintory`.
 - Once migrated, `history.sqlite3` is authoritative. The JSON mirror alone is not a complete backup. Copy the full folder with Stintory closed. Do not alternate between old and new builds.
 - Archives exclude personal settings, history, rates and invoices. Demo mode uses temporary data. Diagnostics are stored locally. Review exports before sharing them.
-- [Windows guide in Slovak](QUICKSTART-SK.txt) · [Compatibility](docs/COMPATIBILITY.md) · [Testing](docs/TESTING.md)
+- [Compatibility](docs/COMPATIBILITY.md) · [Testing](docs/TESTING.md)
 
 ## Build & test
 

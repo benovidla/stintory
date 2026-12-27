@@ -7,7 +7,7 @@ SKIP={'.git','__pycache__','.venv','.build-venv','build','dist','.pytest_cache',
 # Explicit source allowlist. Do not ship arbitrary exports or user files alongside code.
 ROOT_FILES = set("INSTALL.bat INSTALL.command START-HERE.txt DIAGNOSTIC-SK.md TRACKING-ONLY.bat ENABLE-RENDER-TRACKING.bat CHECK-RENDER-API.bat RENDER-QUEUE-SK.md PROJECT-CONTROLS-SK.md RENDER-SILENT-SK.md LOCAL-TESTING.md DATA-SAFETY-SK.txt CHECK-TRACKING.bat .gitignore LICENSE CREDITS.md THIRD_PARTY_NOTICES.md README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md RELEASE_NOTES.md QUICKSTART-SK.txt app.ico build_exe.bat build_mac.command diagnose.bat disable_auto.bat disable_login.command DISABLE-LINKED-CHECK.bat launch_resident.vbs launch_resolve.pyw launch_with_resolve.vbs link_resolve.ps1 linked_task.py make_icon.py make_shortcut.vbs open_data_folder.bat open_panel.bat requirements.txt restore_resolve.bat review_history.bat review_history.command run.bat run_resident.bat run_tracker.py run_tracker.pyw setup.bat setup_linked.bat setup_linked.command setup_linked.py setup_mac.command setup_resident.bat setup_resident.command try_demo.bat try_demo.command REPAIR-LINKED.bat".split())
 ASSETS = {'app.ico','brand.png','icon.png','neon_brand.png','translations.json','brand_light.png','tray.png','logo.svg','logo-light.svg','symbol.svg','app.svg','tray.svg','wordmark.svg'}
-DOCS = {'ARCHITECTURE.md','TEST-RESULTS.md','TESTING.md','COMPATIBILITY.md','dashboard.png','dashboard-sk.png','brand-banner.svg','BRAND.md'}
+DOCS = {'WINDOWS.md','ARCHITECTURE.md','TEST-RESULTS.md','TESTING.md','COMPATIBILITY.md','dashboard.png','dashboard-sk.png','brand-banner.svg','BRAND.md'}
 
 def allowed(rel):
     if len(rel.parts)==1: return rel.name in ROOT_FILES
