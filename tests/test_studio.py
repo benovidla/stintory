@@ -111,7 +111,7 @@ class Studio(unittest.TestCase):
     def test_group_gaps(self):
         st=SessionStore(self.root)
         review=GapReview(self.root)
-        for t in (100,101,102,120,121,122):review.observe(t,1,7,'owner')
+        for t in (100,101,102,120,121,122):review.observe(1_800_000_000 + t,1,7,'owner')
         review.stop()
         g=groups(review)
         self.assertEqual(len(g),1)

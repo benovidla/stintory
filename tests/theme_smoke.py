@@ -14,6 +14,9 @@ app.state.status=models.ResolveStatus(running=True,api_ok=True,page='edit',proje
 app.state.active_project='Demo Project'
 app.state.connection=models.CONNECTED
 app.state.state=models.TRACKING
+app.state.clock=lambda: 1_800_000_000.0
+app.state.last_verified_status_at=app.state.clock()
+assert app.state.is_actively_tracking
 d.show(); app.root.update(); d.win.geometry('1200x790+30+30'); app.root.update()
 # exercise the actual settings callback
 app.open_settings(); app.root.update()

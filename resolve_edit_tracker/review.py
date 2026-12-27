@@ -4,7 +4,7 @@ import math
 import os
 import uuid
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from .models import Session
 
 class GapReview:
@@ -53,7 +53,7 @@ class GapReview:
                 with temp.open('w', newline='', encoding='utf-8-sig') as f:
                     out = csv.writer(f, delimiter=';')
                     out.writerow(['Local start','Local end','Seconds','Start epoch','End epoch','Session ID'])
-                    out.writerow([datetime.fromtimestamp(x).astimezone().isoformat(timespec='seconds')
+                    out.writerow([datetime.fromtimestamp(x, timezone.utc).astimezone().isoformat(timespec='seconds')
                                   for x in (start,end)] + [round(end-start,3),start,end,owner])
                     f.flush()
                     os.fsync(f.fileno())
