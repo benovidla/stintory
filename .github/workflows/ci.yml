@@ -12,8 +12,8 @@ jobs:
         python: ['3.12', '3.13']
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk libx11-6 fonts-dejavu-core fonts-freefont-ttf fonts-noto-core fonts-noto-cjk
@@ -30,11 +30,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
@@ -64,10 +64,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: |
@@ -77,5 +77,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            gh release download v1.1.0 --dir published
+            (cd published && sha256sum -c ../dist/Stintory-1.1.0-SHA256.txt)
+            exit 0
+          fi
           gh release create v1.1.0 --target "$GITHUB_SHA" --title "Stintory 1.1.0 — Tracking, project pricing and backups" --notes-file RELEASE_NOTES.md dist/Stintory-1.1.0-{Windows.zip,macOS.zip,SHA256.txt}
 
