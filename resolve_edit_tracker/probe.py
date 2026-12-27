@@ -22,6 +22,7 @@ import threading
 _DLL_HANDLES = []
 
 POLL = 2.0
+MAX_SNAPSHOT_SEC = 4.0           # do not treat very slow vendor API calls as fresh observations
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
@@ -81,6 +82,8 @@ def first_existing(paths):
 
 def emit(obj):
     try:
+        obj = dict(obj)
+        obj.setdefault("observedAt", time.time())
         os.write(1,(json.dumps(obj)+"\n").encode("utf-8"))
     except Exception:
         os._exit(0)
@@ -222,6 +225,52 @@ def read_text(obj, method, optional=False):
     return norm(value)
 
 
+# Bound optional queue work per sample. Rotate through large queues so an
+# individual render-status query cannot starve the rest indefinitely.
+_queue_cursor = 0
+_queue_scope = None
+_queue_backoff_until = 0.0
+
+
+def render_queue(proj, name):
+    global _queue_cursor, _queue_scope, _queue_backoff_until
+    if time.monotonic() < _queue_backoff_until: return None, None
+    started = time.monotonic()
+    rows = read_call(proj, 'GetRenderJobList', optional=True)
+    if not isinstance(rows, (list, tuple)): return None, None
+    uid = read_text(proj, 'GetUniqueId', optional=True)
+    scope = uid or name
+    if scope != _queue_scope:
+        _queue_scope, _queue_cursor = scope, 0
+    jobs = []
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get('JobId'), str) or not row['JobId']: continue
+        # Do not expose TargetDir or other local paths in probe output.
+        output = str(row.get('OutputFilename') or row.get('RenderJobName') or '')
+        jobs.append({'id':row['JobId'],'timeline':str(row.get('TimelineName') or ''),
+                     'output':output.replace('\\','/').rsplit('/',1)[-1]})
+    if jobs:
+        for offset in range(min(4,len(jobs))):
+            # A slow list lookup must not consume the entire status budget
+            # every time. The separate queue worker still has a hard timeout.
+            if offset and time.monotonic()-started > .45: break
+            i = _queue_cursor % len(jobs); _queue_cursor += 1
+            try:
+                status = proj.GetRenderJobStatus(jobs[i]['id'])
+            except Exception:
+                continue
+            if isinstance(status,dict):
+                value=status.get('TimeTakenToRenderInMs')
+                pct=status.get('CompletionPercentage')
+                jobs[i].update(status=str(status.get('JobStatus') or ''),
+                               percentage=pct if isinstance(pct,(int,float,str)) and not isinstance(pct,bool) else None,
+                               error=bool(status.get('Error')),
+                               milliseconds=value if isinstance(value,(int,float,str)) and not isinstance(value,bool) else None)
+    if time.monotonic()-started > 1.0:
+        _queue_backoff_until = time.monotonic()+15
+    return uid, jobs
+
+
 def snapshot(resolve):
     """Only read documented APIs. Missing project/timeline identity fails closed.
 
@@ -242,7 +291,7 @@ def snapshot(resolve):
             if not tlname:
                 raise ApiCompatibilityError("Active timeline identity is unavailable")
             tc = read_text(tl, "GetCurrentTimecode", optional=True)
-        count = read_call(proj, "GetTimelineCount", optional=True)
+        count = read_call(proj, "GetTimelineCount", optional=True) if not tlname else None
         # An active named timeline establishes project presence even if a later
         # API removes GetTimelineCount. Without either, do not charge stale time.
         if not tlname and not (isinstance(count, int) and not isinstance(count, bool) and count > 0):
@@ -254,11 +303,62 @@ def snapshot(resolve):
             "rendering": rendering, "busy": page is None}
 
 
-def main():
+def queue_snapshot(resolve):
+    # Separate worker: do not query the active timeline or editing page, as
+    # Deliver completion can occur even while that data is unavailable.
+    pm=read_call(resolve,'GetProjectManager')
+    proj=read_call(pm,'GetCurrentProject') if pm is not None else None
+    name=read_text(proj,'GetName') if proj is not None else None
+    uid,jobs=render_queue(proj,name) if name else (None,None)
+    return {'running':True,'apiOk':True,'project':name,'projectId':uid,'renderJobs':jobs}
+
+
+def poll_delay(started, interval, now=None):
+    """Schedule from the beginning of a poll, not after the API latency."""
+    return max(0.25, interval - ((time.monotonic() if now is None else now) - started))
+
+
+def read_editing(dvr, resolve):
+    """Retry one fast failed read on a new proxy, never reuse old data."""
+    start = time.monotonic()
+    try:
+        return resolve, snapshot(resolve)
+    except Exception:
+        if time.monotonic() - start > .7:
+            raise
+        time.sleep(.15)
+        replacement = dvr.scriptapp("Resolve")
+        if replacement is None:
+            raise
+        return replacement, snapshot(replacement)
+
+
+def publish_queue(resolve):
+    # Publish editing first. The supervisor uses this marker to distinguish
+    # a blocked Deliver call from a blocked editing call.
+    emit({"channel": "queue_start"})
+    start = time.monotonic()
+    try:
+        result = queue_snapshot(resolve)
+        if time.monotonic() - start > MAX_SNAPSHOT_SEC:
+            raise ApiCompatibilityError("Slow queue")
+    except Exception:
+        result = {"running": True, "apiOk": False, "reason": "Queue unavailable"}
+    elapsed = time.monotonic() - start
+    emit(dict(result, channel="queue", probeDurationMs=round(elapsed * 1000)))
+    return elapsed
+
+
+def main(queue_only=False, combined=False):
+    next_queue = float(os.environ.get("STINTORY_QUEUE_AFTER", "0")) if combined else 0
+    recent_render_until = 0
+    queue_ready=next_queue
+    connected_once = False
     dvr = resolve = version = None
     transient_strikes = 0
     empty_polls = 0
     while True:
+        poll_started = time.monotonic()
         if not resolve_running():
             resolve = version = None
             transient_strikes = empty_polls = 0
@@ -272,6 +372,7 @@ def main():
                       "reason": reason or "scripting unavailable"})
                 time.sleep(POLL)
                 continue
+        started = None
         try:
             if resolve is None:
                 resolve = dvr.scriptapp("Resolve")
@@ -281,13 +382,32 @@ def main():
                 emit({"running": True, "apiOk": False,
                       "reason": "scripting not responding (Resolve > Preferences > System > General > External scripting using: Local)"})
             else:
-                data = snapshot(resolve)
+                started = time.monotonic()
+                if queue_only:
+                    data = queue_snapshot(resolve)
+                else:
+                    resolve, data = read_editing(dvr, resolve)
+                snapshot_elapsed = time.monotonic() - started
+                if snapshot_elapsed > MAX_SNAPSHOT_SEC:
+                    raise ApiCompatibilityError("Resolve scripting response took too long")
                 data["resolveVersion"] = version
+                data["probeDurationMs"] = round(snapshot_elapsed * 1000)
                 emit(data)
+                connected_once = True
+                now = time.monotonic()
+                if data.get("rendering") or data.get("page") == "deliver":
+                    if now >= recent_render_until and now>=queue_ready:
+                        next_queue=now
+                    recent_render_until = now + 15
+                if (combined and data.get("project") and not transient_strikes
+                        and snapshot_elapsed < 1.25 and now >= next_queue):
+                    elapsed = publish_queue(resolve)
+                    interval = 4 if now < recent_render_until else 30
+                    next_queue = time.monotonic() + (30 if elapsed > .8 else interval)
                 transient_strikes = 0
                 # Reacquire stale startup/manager proxies without treating a
                 # legitimate Project Manager as a connection failure.
-                if not data.get("page") or not data.get("project"):
+                if (not queue_only and not data.get("page")) or not data.get("project"):
                     empty_polls += 1
                     if empty_polls >= 5:
                         resolve = version = None
@@ -296,16 +416,19 @@ def main():
                     empty_polls = 0
         except Exception as exc:
             transient_strikes += 1
-            if transient_strikes >= 3:
-                resolve = version = None
+            resolve = version = None
             # Do not send stale project data or private error strings.
             reason = str(exc) if isinstance(exc, ApiCompatibilityError) else "Resolve API temporarily unavailable"
-            emit({"running": True, "apiOk": False, "reason": reason, "resolveVersion": version})
+            emit({"running": True, "apiOk": False, "reason": reason, "resolveVersion": version,
+                  "probeDurationMs": round((time.monotonic()-started)*1000) if started is not None else None})
         # Drop the entire vendor module/connection by letting the supervisor
         # restart this process. A cached native library can outlive a bad proxy.
-        if transient_strikes >= 6:
+        if transient_strikes >= (12 if combined and not connected_once else 6):
             return
-        time.sleep(POLL)
+        interval = 3.0 if queue_only else POLL
+        if transient_strikes:
+            interval = min(2, .5 * transient_strikes)
+        time.sleep(poll_delay(poll_started, interval))
 
 
 def _watch_parent():
@@ -333,7 +456,7 @@ def run(argv=None):
         if "--simulate" in argv or os.environ.get("RET_SIMULATE"):
             simulate()
         else:
-            main()
+            main(queue_only="--render-queue" in argv, combined="--combined" in argv)
     except KeyboardInterrupt:
         pass
     finally:

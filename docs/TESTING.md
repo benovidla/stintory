@@ -6,8 +6,7 @@ Automated tests exercise session transitions, idle behavior, crash recovery, agg
 
 Before marking a release stable, run on Windows 10/11 and macOS on Apple Silicon and Intel (as supported by Resolve):
 
-- Install linked mode: verify no resident Stintory process before launching Resolve. On Windows check that the short per-user scheduled task is registered, launches from existing taskbar/Start shortcuts within approximately a minute, and exits when Resolve is absent. Verify that disabling the scheduled check leaves the linked desktop launcher functional. On macOS verify no login agent in Linked mode. Launch from linked icon, open a project, switch timelines, close Resolve, and verify the tracker and helper both quit. Force-terminate Resolve, then restart using launcher and verify no duplicate time.
-- Install resident mode after quitting/removing linked mode: log out/in, verify tracker starts once, waits idle, tracks automatically, and stays available after Resolve closes. Reopen Resolve. Disable startup, log in again and confirm no tracker.
+- Use INSTALL.bat. Check the scheduled task points at the new folder. Start Resolve from the original pinned icon and allow one minute. Check both launch switches independently, including while editing a draft invoice. Switch to Resident from Overview, then back to Linked. Check for remaining helper processes.
 - Verify foreground detection for Resolve and other apps, idle timeout, scrubbing, playback and rendering, sleep/wake, app crash restoration, and non-ASCII project names.
 - Switch all nine explicit themes, 20 UI locales, PDF invoice language, custom idle interval. Inspect PDFs and totals, especially non-ASCII characters, differing historical rates and date filters.
 - Compare Activity Monitor / Task Manager CPU, memory and disk activity with Resolve alone vs. both launch modes; measure rather than promise usage numbers.

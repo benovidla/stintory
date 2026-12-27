@@ -33,7 +33,9 @@ def _short_date(d):
     return "%d %s %d" % (d.day, d.strftime("%b"), d.year)
 
 
-def build_html(sessions, rng, currency):
+def build_html(sessions, rng, currency,policies=None):
+    def fixed(s):
+        return (policies or {}).get(s.project,{}).get('fixed')
     rows = sorted((s for s in sessions if rng.contains(s)), key=lambda s: s.start)
     by_day = {}
     for s in rows:
@@ -47,7 +49,10 @@ def build_html(sessions, rng, currency):
         return fmt.money(v, cur)
 
     def grouped(items):
-        return " / ".join(_escape(money(v,"€" if k=="EUR" else k)) for k,v in sorted(money_groups(items).items())) or "—"
+        values=money_groups([x for x in items if not fixed(x)])
+        labels=[_escape(money(v,"€" if k=="EUR" else k)) for k,v in sorted(values.items())]
+        if any(fixed(x) for x in items):labels.append('FIX')
+        return ' / '.join(labels) or "—"
 
     def hours(sec):
         return "%.2f h" % (sec / 3600)
@@ -64,7 +69,7 @@ def build_html(sessions, rng, currency):
             body += (
                 "<tr><td class='t'>%s</td><td>%s</td><td class='r'>%s</td>"
                 "<td class='r'>%s/h</td><td class='r'>%s</td></tr>"
-            ) % (span, _escape(s.project), hours(s.duration_sec), _escape(money(s.rate,s.currency)), _escape(money(s.earnings,s.currency)))
+            ) % (span, _escape(s.project), hours(s.duration_sec), '—' if fixed(s) else _escape(money(s.rate,s.currency)), 'FIX' if fixed(s) else _escape(money(s.earnings,s.currency)))
             if note:
                 body += "<tr class='note'><td></td><td colspan='4'>%s</td></tr>" % note
         body += (

@@ -30,4 +30,4 @@ if(!$work){$work=Split-Path $resolve}; if(!$icon -or $icon -eq ',0'){$icon="$res
 @($resolve,$Python,(' '+$argsOriginal),$work) | Set-Content -LiteralPath (Join-Path $root 'launcher-config.txt') -Encoding Unicode
 $l=$sh.CreateShortcut($target); $l.TargetPath=$Python; $l.Arguments='-E "'+(Join-Path $root 'launch_resolve.pyw')+'"'; $l.WorkingDirectory=$root; $l.IconLocation=$icon; $l.Description='DaVinci Resolve + Stintory'; $l.Save()
 Write-Host "Linked: $target"
-Write-Host 'Use this desktop icon. Re-pin it if you use the taskbar. Other launch paths use the scheduled check after setup.'
+Write-Host 'Use this desktop icon. Re-pin it if you use the taskbar. Taskbar and Start menu launches use the one-minute scheduled check.'

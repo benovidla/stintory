@@ -6,7 +6,7 @@ import linked_task
 class BrandCleanupTests(unittest.TestCase):
     def test_old_brand_only_in_upgrade_code(self):
         old = "cut" + "sync"
-        migration = {"link_resolve.ps1", "scripts/install_mac.py"}
+        migration = {"link_resolve.ps1", "scripts/install_mac.py", "scripts/preserve_user_data.py"}
         for file, rel in entries():
             self.assertNotIn(old, rel.as_posix().lower())
             if file.suffix.lower() in {".png", ".ico"}: continue

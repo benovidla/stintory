@@ -82,6 +82,9 @@ class Popup:
             v.pack(side="right")
             self.vals[key] = v
 
+        self.lbl_render = tk.Label(totals, text="", bg=P["bg"], fg=P["muted"],
+                                   font=font(9), anchor="w")
+        self.lbl_render.pack(fill="x", pady=(S(4), 0))
         self.totals_frame = totals
         self.break_frame = tk.Frame(body, bg=P["bg"])
         self.break_frame.pack(fill="x")
@@ -257,6 +260,7 @@ class Popup:
         self.vals["today"].configure(text=fmt.hms(st.today_sec))
         self.vals["week"].configure(text=fmt.hms(st.week_sec))
         self.vals["project"].configure(text=fmt.hms(st.project_total_sec))
+        self.lbl_render.configure(text=tr("Rendering time") + ": " + fmt.hms(st.project_render_sec))
         self.vals["earn"].configure(text=" / ".join(fmt.money(v,k) for k,v in sorted(st.project_money.items())) or "—")
 
         self._draw_breakdown(st.breakdown[:6])

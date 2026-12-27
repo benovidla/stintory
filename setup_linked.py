@@ -50,7 +50,7 @@ def main():
             except Exception as exc:
                 report(f'FAILED: {exc}')
                 return 1
-            report('ALL GOOD. Desktop shortcut starts immediately; other shortcuts are checked within one minute.')
+            report('ALL GOOD. Desktop shortcut starts immediately; taskbar and Start menu launches are detected on the next one-minute check.')
         return 0
     except Exception as exc:
         print(f'FAILED: {exc}')

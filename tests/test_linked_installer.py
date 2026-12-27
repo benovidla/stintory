@@ -19,6 +19,8 @@ class LinkedInstallerTests(unittest.TestCase):
                 configure(root, exe, root/'Windows', lambda stage, args: calls.append(args))
             self.assertEqual(len(calls),4)
             self.assertIn("/XML",calls[3])
+            self.assertIn("/Create",calls[3])
+            self.assertIn("Stintory Linked - S-1-5-21-42",calls[3])
             self.assertEqual(calls[1][-1],str(exe.with_name('pythonw.exe')))
             self.assertEqual(calls[1][-3],str(root/'link_resolve.ps1'))
             self.assertEqual((root/'launch-mode.txt').read_text().strip(),'linked')

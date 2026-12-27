@@ -118,9 +118,26 @@ class SettingsWindow:
                   text=tr("Pause after this many minutes with no keyboard or mouse activity. Reviewing playback and Resolve's own "
                        "progress dialogs don't count as idle. 0 disables it.")).pack(fill="x", pady=(0, 6))
         self._check(tracking, tr("Keep tracking while Resolve is rendering"), "pauseDuringRenders")
+        # Personal projects are excluded from *future automatic* tracking.
+        # Historical data is never deleted, including when a rule is removed.
+        ignored = self._section(inner, tr("Ignored projects"))
+        ttk.Label(ignored, style="Small.TLabel", wraplength=S(420), justify="left",
+                  text=tr("Ignored projects never start automatic tracking. Existing sessions are kept. Manual pause stays active until you resume it.")).pack(fill="x", pady=(0, 5))
+        row = ttk.Frame(ignored); row.pack(fill="x", pady=3)
+        self.ignore_choice = tk.StringVar()
+        self.ignore_combo = ttk.Combobox(row, textvariable=self.ignore_choice,
+                                         values=list(app.project_names), width=31)
+        self.ignore_combo.pack(side="left", fill="x", expand=True)
+        ttk.Button(row, text=tr("Ignore project"), command=self._add_ignored).pack(side="right", padx=(6, 0))
+        self.ignored_list = tk.Listbox(ignored, height=4, exportselection=False)
+        self.ignored_list.pack(fill="x", pady=(3, 4))
+        ttk.Button(ignored, text=tr("Track selected project again"),
+                   command=self._remove_ignored).pack(anchor="e")
+        self._refresh_ignored()
 
         # ---- Notifications
         nt = self._section(inner, tr("Notifications"))
+        self._check(nt, tr("Silent mode"), "silentMode")
         self._check(nt, tr("Play a sound when tracking starts"), "playSoundOnStart")
         row = ttk.Frame(nt)
         row.pack(fill="x", pady=2)
@@ -137,7 +154,7 @@ class SettingsWindow:
 
         # ---- General
         gen = self._section(inner, tr("General"))
-        ttk.Label(gen,style="Small.TLabel",wraplength=S(420),text=tr("Launch mode is selected by the installer. Linked mode exits with Resolve; resident mode waits for new projects.")).pack(fill="x",pady=(0,5))
+        ttk.Label(gen,style="Small.TLabel",wraplength=S(420),text=("Režim a spúšťanie nastavíš v Prehľade." if self.app.settings.language=="sk" else "Change launch options on Overview.")).pack(fill="x",pady=(0,5))
         self._check(gen, tr("Show elapsed time in the tray tooltip"), "menuBarShowTime")
         row = ttk.Frame(gen)
         row.pack(fill="x", pady=(6, 2))
@@ -258,6 +275,28 @@ class SettingsWindow:
             var = tk.StringVar(value=self._num(current) if current is not None else "")
             ttk.Entry(row, textvariable=var, width=9, justify="right").pack(side="right", padx=6)
             var.trace_add("write", lambda *_, n=name, v=var: self._set_project_rate(n, v.get()))
+
+    def _refresh_ignored(self):
+        self.ignored_list.delete(0, "end")
+        for name in self.app.settings.ignoredProjects:
+            self.ignored_list.insert("end", name)
+        self.ignore_combo.configure(values=list(self.app.project_names))
+
+    def _add_ignored(self):
+        name = self.ignore_choice.get().strip()
+        if not name:
+            return
+        if self.app.set_project_ignored(name, True):
+            self.ignore_choice.set("")
+        self._refresh_ignored()
+
+    def _remove_ignored(self):
+        selected = self.ignored_list.curselection()
+        if not selected:
+            return
+        name = self.ignored_list.get(selected[0])
+        self.app.set_project_ignored(name, False)
+        self._refresh_ignored()
 
     def _set_project_rate(self, name, text):
         rates = dict(self.app.settings.projectRates)

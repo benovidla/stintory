@@ -12,6 +12,8 @@ fi
 echo 'Quit Stintory before continuing. Python 3.12 from python.org is recommended.'
 PY="${STINTORY_PYTHON:-python3}"
 "$PY" -c 'import sys, tkinter; assert sys.version_info >= (3,10), "Python 3.10+ required"'
+"$PY" scripts/preserve_user_data.py --platform macos
+export STINTORY_UPGRADE_PREFLIGHT_DONE=1
 "$PY" -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -c 'import tkinter, PIL, reportlab, AppKit, Quartz; print("Dependencies OK")'

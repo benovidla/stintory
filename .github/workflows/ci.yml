@@ -1,5 +1,7 @@
 name: CI
 on: [push, pull_request, workflow_dispatch]
+env:
+  PYTHONUTF8: '1'
 permissions:
   contents: read
 jobs:
@@ -47,3 +49,33 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_startup_recovery.py'
       - run: python -m unittest discover -s tests -p 'test_probe_compatibility.py'
       - run: python -m unittest discover -s tests -p 'test_publication_safety.py'
+
+      - run: python -m unittest discover -s tests -p 'test_distribution.py'
+      - run: python -m unittest discover -s tests -p 'test_studio.py'
+      - run: python -m unittest discover -s tests -p 'test_upgrade_preservation.py'
+      - if: runner.os == 'macOS'
+        run: |
+          for f in *.command; do bash -n "$f" || exit 1; done
+          python -c "import tkinter, AppKit, Quartz, PIL, reportlab"
+  publish:
+    if: github.repository == 'benovidla/stintory' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Stintory 1.1.0'
+    needs: [tests, native-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python scripts/package_sources.py dist
+          (cd dist && sha256sum -c Stintory-1.1.0-SHA256.txt)
+      - name: Publish tested source installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.1.0 --target "$GITHUB_SHA" --title "Stintory 1.1.0 — Tracking, project pricing and backups" --notes-file RELEASE_NOTES.md dist/Stintory-1.1.0-{Windows.zip,macOS.zip,SHA256.txt}
+

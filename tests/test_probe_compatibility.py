@@ -13,7 +13,7 @@ def fixture(page='edit', timeline=True, count=1):
 
 class Compatibility(unittest.TestCase):
     def test_current_and_future_version_not_gated(self):
-        for version in ['19.0','21.1.0','99.0.1']:
+        for version in ['19.0','21.1.0','21.1.1','99.0.1']:
             r,p,t=fixture();r.GetVersionString=lambda:version
             self.assertEqual(probe.resolve_version(r),version)
             self.assertTrue(models.ResolveStatus.from_dict(probe.snapshot(r)).in_project)

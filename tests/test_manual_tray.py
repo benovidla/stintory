@@ -7,8 +7,8 @@ from resolve_edit_tracker import __main__ as entry
 class ManualTrayTests(unittest.TestCase):
     def app(self):
         a=TrackerApp.__new__(TrackerApp)
-        a.manual=True; a.with_resolve=True; a.offline=False; a.resolve_seen=False
-        a.state=SimpleNamespace(status=SimpleNamespace(running=False),current=None,connection=SimpleNamespace(kind='resolveNotRunning'),probe_reported=False,resolve_exited=Mock())
+        a._busy=Mock(return_value=False); a._quitting=True; a.manual=True; a.with_resolve=True; a.offline=False; a.resolve_seen=False
+        a.state=SimpleNamespace(settings=SimpleNamespace(closeWithResolve=True),status=SimpleNamespace(running=False),current=None,connection=SimpleNamespace(kind='resolveNotRunning'),probe_reported=False,resolve_exited=Mock())
         a.icon=SimpleNamespace(visible=True); a.popup=Mock(); a.quit=Mock(); a.monitor=Mock(); a._monitor_started=False
         a.simulate=False; a.started_at=0; a.resolve_gone_since=None
         return a
@@ -19,17 +19,17 @@ class ManualTrayTests(unittest.TestCase):
         with patch('resolve_edit_tracker.winapi.resolve_process_running',return_value=True):
             self.assertFalse(a._watch_resolve()); self.assertFalse(a._watch_resolve())
         a.monitor.start.assert_called_once(); self.assertTrue(a.resolve_seen)
-        with patch('resolve_edit_tracker.winapi.resolve_process_running',return_value=False),patch('resolve_edit_tracker.app.time.time',side_effect=[100,103]):
+        with patch('resolve_edit_tracker.winapi.resolve_process_running',return_value=False),patch('resolve_edit_tracker.app.time.time',side_effect=[100,111]):
             self.assertFalse(a._watch_resolve()); self.assertTrue(a._watch_resolve())
         a.quit.assert_called_once()
     def test_hide_to_tray_does_not_stop_tracking(self):
         a=self.app(); a.resolve_seen=True; a.hide_window(); a.popup.hide.assert_called_once(); a.quit.assert_not_called()
     def test_no_tray_falls_back_to_taskbar(self):
         a=self.app(); a.resolve_seen=True; a.icon.visible=False; a.hide_window(); a.popup.minimize.assert_called_once(); a.popup.hide.assert_not_called()
-    def test_close_manual_without_resolve_exits(self):
+    def test_hide_manual_without_resolve_waits_for_later_launch(self):
         a=self.app()
         with patch('resolve_edit_tracker.winapi.resolve_process_running',return_value=False): a.hide_window()
-        a.quit.assert_called_once(); a.popup.hide.assert_not_called()
+        a.quit.assert_not_called(); a.popup.hide.assert_called_once()
     def test_resolve_start_race_keeps_app(self):
         a=self.app()
         with patch('resolve_edit_tracker.winapi.resolve_process_running',return_value=True): a.hide_window()

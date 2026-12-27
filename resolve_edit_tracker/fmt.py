@@ -56,6 +56,7 @@ def build_stats(sessions, current, project, now):
             st.week_sec += s.duration_sec
         if project and s.project == project:
             st.project_total_sec += s.duration_sec
+            st.project_render_sec += s.render_seconds
             from .currencies import canonical
             k=canonical(s.currency)
             st.project_money[k]=st.project_money.get(k,0)+s.earnings

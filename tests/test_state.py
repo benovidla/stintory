@@ -80,7 +80,7 @@ class StateTests(unittest.TestCase):
         self.assertGreater(s.page_seconds["color"], 25)
         self.assertGreater(s.page_seconds["edit"], 55)
         self.assertEqual(list(s.timeline_seconds), ["TL1"])
-        self.assertEqual(s.rate, 25.0)
+        self.assertEqual(s.rate, 0.0)
 
     def test_away_freezes_then_saves_then_resumes(self):
         w = World()
@@ -187,14 +187,19 @@ class StateTests(unittest.TestCase):
         self.assertEqual(w.app.sessions[0].duration_sec,before)
         self.assertIn("Resolve quit",w.app.sessions[0].note)
 
-    def test_connection_loss_with_stale_project_stops_without_billing(self):
+    def test_connection_loss_with_stale_project_freezes_and_reconnects(self):
         w=World(); w.step(30); before=w.app.elapsed
+        old_id = w.app.current.id
         w.conn=models.probe_unavailable("helper stopped"); w.step(15)
-        self.assertEqual(w.app.state,"notInProject")
-        self.assertIsNone(w.app.active_project)
-        self.assertLessEqual(w.app.sessions[-1].duration_sec,before+1)
+        self.assertEqual(w.app.state,"tracking")
+        self.assertEqual(w.app.current.id, old_id)
+        self.assertLessEqual(w.app.current.duration_sec,before+1)
+        self.assertIn("verification lost",w.app.current.note)
         w.conn=models.CONNECTED; w.step(8)
         self.assertEqual(w.app.state,"tracking")
+        self.assertEqual(w.app.current.id,old_id)
+        self.assertIn("untracked",w.app.current.note)
+        self.assertEqual(sum(bool(t.get("play_sound")) for t in w.toasts),1)  # no second sound
 
     def test_resolve_quit_saves_session(self):
         w = World()
@@ -225,7 +230,10 @@ class StateTests(unittest.TestCase):
         w.status.page=None; w.status.busy=True; w.step(40)
         w.app.toggle_pause()
         self.assertIsNone(w.app.current)
-        self.assertEqual(w.app.state,"manuallyPaused")
+        # Explicit resume releases the global pause but does not fabricate a session
+        # while Resolve is showing its Project Manager.
+        self.assertEqual(w.app.state,"notInProject")
+        self.assertFalse(w.app.settings.trackingPaused)
 
     def test_project_manager_cannot_resume_idle_pause(self):
         w=World(); w.step(30); w.app.state="idlePaused"; w.app._end_session("idle")
@@ -275,15 +283,17 @@ class StateTests(unittest.TestCase):
         self.assertAlmostEqual(s.end, slept_from, delta=1)
         self.assertLess(s.duration_sec, 60)
 
-    def test_manual_pause_and_auto_resume(self):
+    def test_manual_pause_never_auto_resumes(self):
         w = World()
         w.step(8)
         w.step(10)
         w.app.toggle_pause()
         self.assertEqual(w.app.state, "manuallyPaused")
-        w.step(10)
+        w.step(180)
         self.assertEqual(w.app.state, "manuallyPaused")
-        w.step(15)
+        self.assertIsNone(w.app.current)
+        w.app.toggle_pause()
+        w.step(8)
         self.assertEqual(w.app.state, "tracking")
 
     def test_toggle_file(self):

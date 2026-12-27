@@ -15,6 +15,8 @@ def launch(root, popen=subprocess.Popen):
     env=dict(os.environ); env.pop('PYTHONHOME',None); env.pop('PYTHONPATH',None)
     # Preserve the original shortcut's Windows command line arguments.
     popen(subprocess.list2cmdline([resolve])+' '+args,cwd=work,env=env)
+    from resolve_edit_tracker.launch import enabled
+    if not enabled(): return None
     return popen([pythonw,'-E',str(root/'run_tracker.pyw'),'--with-resolve','--wait-resolve','--linked-launch'],cwd=root,env=env)
 
 

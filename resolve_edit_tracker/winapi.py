@@ -417,3 +417,25 @@ if sys.platform == 'darwin':
 
     def autostart_enabled():
         return os.path.isfile(os.path.expanduser('~/Library/LaunchAgents/org.stintory.tracker.plist'))
+
+
+def project_title_matches(pid, project):
+    """Only accept a whole Resolve title. Do not retain or log its contents."""
+    if not IS_WIN or "user32" not in globals() or not project or project.casefold() == "project manager":
+        return False
+    import re
+    try:
+        hwnd = user32.GetForegroundWindow()
+        actual = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(actual))
+        if not hwnd or pid != actual.value:
+            return False
+        buf = ctypes.create_unicode_buffer(1024)
+        user32.GetWindowTextW.argtypes = [wintypes.HWND,wintypes.LPWSTR,ctypes.c_int]
+        n = user32.GetWindowTextW(hwnd, buf, len(buf))
+        if not 0 < n < len(buf)-1 or hwnd != user32.GetForegroundWindow():
+            return False
+        title = re.sub(r'^DaVinci Resolve(?: Studio)?(?: [0-9.]+)? [-–—] ', '', buf.value)
+        return title != buf.value and title == project
+    except (AttributeError, OSError, ValueError):
+        return False

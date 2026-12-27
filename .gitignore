@@ -8,6 +8,8 @@ dist/
 .DS_Store
 *.log
 sessions.json
+render_jobs.json
+render-api-check.txt
 settings.json
 current.json
 instance.lock
@@ -39,3 +41,12 @@ resident-python.txt
 DaVinciResolveScript.py
 open.panel
 toggle.pause
+
+# Local diagnostic data
+tracking-diagnostic.jsonl*
+tracking-only.flag
+*.sqlite3*
+*.db
+*.jsonl*
+foreground-review/
+backups/

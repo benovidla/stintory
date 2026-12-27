@@ -32,6 +32,10 @@ class ResolveStatus:
     busy: bool = False          # project loaded but Resolve is on a dialog / background task
     transient_error: Optional[str] = None
     resolve_version: Optional[str] = None
+    render_jobs: Optional[list] = None
+    project_id: Optional[str] = None
+    probe_duration_ms: Optional[float] = None
+    observed_at: Optional[float] = None     # helper's observation timestamp; not billing time
 
     @classmethod
     def from_dict(cls, d):
@@ -47,11 +51,20 @@ class ResolveStatus:
             busy=bool(d.get("busy", False)),
             transient_error=d.get("transientError"),
             resolve_version=d.get("resolveVersion"),
+            render_jobs=d.get("renderJobs") if isinstance(d.get("renderJobs"), list) else None,
+            project_id=d.get("projectId") if isinstance(d.get("projectId"), str) else None,
+            probe_duration_ms=(float(d["probeDurationMs"]) if isinstance(d.get("probeDurationMs"), (int, float))
+                               and not isinstance(d.get("probeDurationMs"), bool) and math.isfinite(d["probeDurationMs"]) else None),
+            observed_at=(float(d["observedAt"]) if isinstance(d.get("observedAt"), (int, float))
+                         and not isinstance(d.get("observedAt"), bool) and math.isfinite(d["observedAt"])
+                         else None),
         )
 
     @property
     def in_project(self):
-        return self.has_project and self.page_enum is not None and not self.busy
+        # A project title alone is insufficient to attribute billable time.
+        # Do not silently record work under an unknown/unresolved timeline.
+        return self.has_project and bool(self.timeline) and self.page_enum is not None and not self.busy
 
     @property
     def has_project(self):
@@ -113,13 +126,22 @@ class Session:
     note: str = ""
     page_seconds: dict = field(default_factory=dict)
     timeline_seconds: dict = field(default_factory=dict)
+    render_seconds: float = 0.0    # subset of duration, never added again to earnings
     manual: bool = False
     id: str = field(default_factory=lambda: str(uuid.uuid4()).upper())
 
+    render_rate: Optional[float] = None
+    timeline_render: dict = field(default_factory=dict)
+
     def validate(self):
-        for value in (self.start,self.end,self.duration_sec,self.rate,*self.page_seconds.values(),*self.timeline_seconds.values()):
+        if any(not math.isfinite(x) or x<0 for x in self.timeline_render.values()):raise ValueError("Invalid timeline render")
+        if self.render_rate is not None and (not math.isfinite(self.render_rate) or self.render_rate<0):
+            raise ValueError("Invalid render rate")
+        for value in (self.start,self.end,self.duration_sec,self.rate,self.render_seconds,*self.page_seconds.values(),*self.timeline_seconds.values()):
             if not isinstance(value,(int,float)) or not math.isfinite(value): raise ValueError('Session contains a non-finite value')
-        if self.duration_sec<0 or self.rate<0 or any(v<0 for v in (*self.page_seconds.values(),*self.timeline_seconds.values())):
+        if (self.duration_sec < 0 or self.rate < 0 or self.render_seconds < 0
+                or self.render_seconds > self.duration_sec + 0.01
+                or any(v < 0 for v in (*self.page_seconds.values(), *self.timeline_seconds.values()))):
             raise ValueError('Session contains negative time or rate')
         if not self.id or not isinstance(self.project,str) or not isinstance(self.currency,str) or not isinstance(self.note,str):
             raise ValueError('Session metadata is invalid')
@@ -127,7 +149,7 @@ class Session:
 
     @property
     def earnings(self):
-        return self.duration_sec / 3600.0 * self.rate
+        return (self.duration_sec*self.rate + min(self.duration_sec,self.render_seconds)*((self.rate if self.render_rate is None else self.render_rate)-self.rate))/3600
 
     def to_json(self):
         return {
@@ -141,6 +163,9 @@ class Session:
             "note": self.note,
             "pageSeconds": self.page_seconds,
             "timelineSeconds": self.timeline_seconds,
+            "renderSeconds": self.render_seconds,
+            "renderRate": self.render_rate,
+            "timelineRender":self.timeline_render,
             "manual": self.manual,
         }
 
@@ -162,13 +187,16 @@ class Session:
             note=d.get("note") or "",
             page_seconds={str(k): float(v) for k, v in (d.get("pageSeconds") or {}).items()},
             timeline_seconds={str(k): float(v) for k, v in (d.get("timelineSeconds") or {}).items()},
+            render_seconds=float(d.get("renderSeconds") or 0),
+            timeline_render={str(k):float(v) for k,v in (d.get("timelineRender") or {}).items()},
+            render_rate=float(d["renderRate"]) if d.get("renderRate") is not None else None,
             manual=bool(d.get("manual", False)),
         ).validate()
 
 
 @dataclass
 class Settings:
-    rate: float = 25.0
+    rate: float = 0.0
     currency: str = "€"
     projectRates: dict = field(default_factory=dict)
     currencyMode: str = "manual"
@@ -177,15 +205,23 @@ class Settings:
     pauseDuringRenders: bool = True           # keep tracking while Resolve renders
     trackOnlyWhenFrontmost: bool = True
     playSoundOnStart: bool = True
+    silentMode: bool = False                # suppress ALL app-generated sounds, keep visual notifications
     toastOnIdleResume: bool = False
     soundName: str = "Windows Notify System Generic"
     menuBarShowTime: bool = True              # show elapsed time in the tray tooltip
     launchAtLogin: bool = False
+    startWithResolve: bool = True
+    closeWithResolve: bool = True
+    lastSelected: str = ""
+    policies: dict = field(default_factory=dict)
+    budgetNotices: dict = field(default_factory=dict)
     animations: bool = True
     language: str = "en"
     invoiceLanguage: str = "en"
     theme: str = "Steel"                    # dashboard color scheme
     pythonPath: str = ""                      # optional python.exe for the Resolve helper
+    trackingPaused: bool = False            # explicit pause never auto-resumes
+    ignoredProjects: list = field(default_factory=list)  # exact project display names
 
     def rate_for(self, project):
         return self.projectRates.get(project, self.rate)
@@ -206,7 +242,22 @@ class Settings:
                 want = type(getattr(base, f.name))
                 val = d[f.name]
                 try:
-                    if f.name == "currencyProfiles":
+                    if f.name == "ignoredProjects":
+                        if not isinstance(val, list):
+                            raise ValueError("Ignored projects must be a list")
+                        # Preserve user spellings, but never accept malformed data.
+                        names = []
+                        seen = set()
+                        for item in val[:500]:
+                            if not isinstance(item, str):
+                                continue
+                            name = item.strip()[:256]
+                            key = name.casefold()
+                            if name and key not in seen:
+                                names.append(name)
+                                seen.add(key)
+                        val = names
+                    elif f.name == "currencyProfiles":
                         from .currencies import clean_profiles
                         val = clean_profiles(val)
                     elif want is bool:
@@ -215,6 +266,8 @@ class Settings:
                         val = int(val)
                     elif want is float:
                         val = float(val)
+                    elif f.name in ("policies","budgetNotices"):
+                        if not isinstance(val,dict): continue
                     elif want is dict:
                         val = {str(k): float(v) for k, v in dict(val).items()}
                     else:
@@ -248,6 +301,7 @@ class Stats:
     today_sec: float = 0.0
     week_sec: float = 0.0
     project_total_sec: float = 0.0
+    project_render_sec: float = 0.0
     project_earnings: float = 0.0
     project_money: dict = field(default_factory=dict)
     breakdown: list = field(default_factory=list)   # [(page, seconds)] sorted desc

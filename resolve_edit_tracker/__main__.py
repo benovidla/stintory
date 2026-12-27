@@ -44,6 +44,14 @@ def main(argv=None):
             raise SystemExit("Could not remove legacy startup entry")
         return
 
+    if "--linked-launch" in argv or "--scheduled" in argv:
+        from .launch import enabled
+        if not enabled(): return
+        from pathlib import Path
+        mode_path=Path(__file__).resolve().parents[1]/"launch-mode.txt"
+        if mode_path.exists() and mode_path.read_text().strip()=="resident":
+            if "--scheduled" in argv: return
+            argv=[a for a in argv if a!="--with-resolve"]+["--resident","--background"]
     if "--scheduled" in argv and winapi.resolve_process_running() is not True:
         return
 

@@ -22,7 +22,9 @@ def invoice_rows(sessions, project, currency, start=None, end=None, override_rat
         day=datetime.fromtimestamp(s.start).date()
         if (start and day<start) or (end and day>end): continue
         if s.project==project and s.duration_sec>0 and (override_rate is not None or canonical(s.currency)==canonical(currency)):
-            groups[override_rate if override_rate is not None else s.rate]+=s.duration_sec
+            from .business import split
+            for rate,seconds in split(s):
+                groups[override_rate if override_rate is not None else rate]+=seconds
     return [(rate,seconds,quantize(Decimal(str(seconds))/Decimal(3600)*Decimal(str(rate)),currency)) for rate,seconds in sorted(groups.items())]
 
 
@@ -63,10 +65,10 @@ def write_invoice(path, fields, rows):
         story += [p(tr('Billing period')+'  /  '+(fields.get('period_start') or '—')+'  –  '+(fields.get('period_end') or '—'),10,False,muted),Spacer(1,12)]
     story += [table([[p(tr('FROM'),9,True,green),p(tr('BILL TO'),9,True,green)],[p(fields['supplier']),p(fields['client'])]],[W/2,W/2],'plain'),Spacer(1,16),p(tr('PROJECT'),9,True,green),p(fields['project'],18,True),Spacer(1,14)]
     data=[[p(tr('SERVICE'),9,True),p(tr('TIME'),9,True),p(tr('RATE / H'),9,True),p(tr('AMOUNT'),9,True)]]
-    for rate,seconds,amount in rows:data.append([p(tr('Video editing')),p(hms(seconds)),p(f'{rate:.{max(2,digits(cur))}f} {cur}'),p(money(amount,cur),10,True)])
-    story.extend([table(data,[W*.36,W*.20,W*.21,W*.23],'lines'),Spacer(1,20),table([[p(tr('Subtotal')),p(money(total,cur),12,True)],[p(f'{tr("VAT / tax")} ({vat}%)'),p(money(tax,cur),12,True)],[p(tr('TOTAL DUE'),13,True,green),p(money(total+tax,cur),20,True,green)]],[W*.58,W*.42],'plain'),Spacer(1,16),p(tr('PAYMENT DETAILS'),9,True,green),p(fields.get('payment','') or '—'),Spacer(1,14),p(fields.get('note',''),9,False,muted)])
+    for rate,seconds,amount in rows:data.append([p(tr('Video editing')),p(hms(seconds)),p("FIX" if rate is None else f'{rate:.{max(2,digits(cur))}f} {cur}'),p(money(amount,cur),10,True)])
+    story.extend([table(data,[W*.36,W*.20,W*.21,W*.23],'lines'),Spacer(1,20),table([[p(tr('Subtotal')),p(money(total,cur),12,True)],[[p(tr("VAT / tax")),p(f"({vat}%)",9)],p(money(tax,cur),12,True)],[p(tr('TOTAL DUE'),13,True,green),p(money(total+tax,cur),20,True,green)]],[W*.58,W*.42],'plain'),Spacer(1,16),p(tr('PAYMENT DETAILS'),9,True,green),p(fields.get('payment','') or '—'),Spacer(1,14),p(fields.get('note',''),9,False,muted)])
     def footer(c,d):
-        c.setStrokeColor(gray);c.line(45,32,A4[0]-45,32);c.setFont(regular,8);c.setFillColor(muted);footer_text=p('Stintory  •  '+tr('Time tracking for creators'),8,False,muted); _,fh=footer_text.wrap(W-35,22); footer_text.drawOn(c,45,20-fh/2); c.drawRightString(A4[0]-45,20,str(d.page))
+        c.setStrokeColor(gray);c.line(45,32,A4[0]-45,32);c.setFont(regular,8);c.setFillColor(muted);c.drawString(45,20,'Stintory  •');footer_text=p(tr('Time tracking for creators'),8,False,muted); _,fh=footer_text.wrap(W-85,22); footer_text.drawOn(c,92,20-fh/2); c.drawRightString(A4[0]-45,20,str(d.page))
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
     fd,tmp=tempfile.mkstemp(prefix='.stintory-invoice-',suffix='.tmp',dir=str(Path(path).resolve().parent))
     try:
@@ -79,7 +81,7 @@ def write_invoice(path, fields, rows):
 
 class InvoiceWindow:
     def __init__(self,parent,state,project):
-        self.state=state; self.sessions=list(state.sessions); self.win=tk.Toplevel(parent); self.win.title(tr('Stintory — Invoice')); self.win.configure(bg=palette()['bg']); set_window_icon(self.win); self.win.geometry('730x760'); self.win.minsize(630,560)
+        self.state=state; self.policies=state.settings.policies; self.sessions=list(state.sessions); self.win=tk.Toplevel(parent); self.win.title(tr('Stintory — Invoice')); self.win.configure(bg=palette()['bg']); set_window_icon(self.win); self.win.geometry('730x760'); self.win.minsize(630,560)
         outer=ttk.Frame(self.win);outer.pack(fill='both',expand=True)
         canvas=tk.Canvas(outer,bg=palette()['bg'],highlightthickness=0);scroll=ttk.Scrollbar(outer,orient='vertical',command=canvas.yview);scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True);canvas.configure(yscrollcommand=scroll.set)
         f=ttk.Frame(canvas,padding=20);item=canvas.create_window((0,0),window=f,anchor='nw');f.columnconfigure(1,weight=1);f.bind('<Configure>',lambda _:canvas.configure(scrollregion=canvas.bbox('all')));canvas.bind('<Configure>',lambda e:canvas.itemconfigure(item,width=e.width))
@@ -109,7 +111,12 @@ class InvoiceWindow:
         ttk.Label(f,text=tr('Blank: saved rates in selected currency only. Enter a rate to reprice all saved time in this period, without changing history.'),style='Small.TLabel',wraplength=500).grid(row=15,column=0,columnspan=2,sticky='ew')
         self.summary=ttk.Label(f,text='',wraplength=500,font=(('Helvetica Neue' if __import__('sys').platform == 'darwin' else 'Segoe UI'),12,'bold'));self.summary.grid(row=16,column=0,columnspan=2,sticky='w',pady=12);ttk.Button(f,text=tr('Export PDF invoice'),command=self.export).grid(row=17,column=0,columnspan=2,sticky='ew'); self.override.trace_add('write',lambda *_:self.refresh()); self.update_project()
     def update_project(self,event=None):
-        currencies=sorted({canonical(s.currency) for s in self.sessions if s.project==self.project.get()}); self.currencies['values']=[currency_label(c) for c in sorted(set(CURRENCIES)|set(currencies))]; preferred=canonical(self.state.settings.currency); self.currency.set(currency_label(preferred if preferred in currencies or not currencies else currencies[0])); self.override.set(''); self.refresh()
+        currencies=sorted({canonical(s.currency) for s in self.sessions if s.project==self.project.get()}); self.currencies['values']=[currency_label(c) for c in sorted(set(CURRENCIES)|set(currencies))]; preferred=canonical(self.state.settings.currency); self.currency.set(currency_label(preferred if preferred in currencies or not currencies else currencies[0])); self.override.set('')
+        cfg=self.state.settings.policies.get(self.project.get(),{})
+        if cfg.get('fixed'):
+            self.currency.set(currency_label(cfg['currency']))
+            self.period_start.set('');self.period_end.set('')
+        self.refresh()
     def change_currency(self,event=None):
         self.override.set(''); self.refresh()
     def _period(self):
@@ -123,6 +130,13 @@ class InvoiceWindow:
         text=self.override.get().strip().replace(',','.')
         try: rate=Decimal(text) if text else None
         except Exception: raise ValueError(tr('Enter a valid hourly rate.'))
+        cfg=self.state.settings.policies.get(self.project.get(),{})
+        if cfg.get("fixed"):
+            if start or end or rate is not None or canonical(currency_from_label(self.currency.get()))!=cfg["currency"]:
+                raise ValueError("FIX · "+cfg["currency"]+" · "+("celý projekt bez prepisu sadzby" if self.state.settings.language=="sk" else "whole project only, clear dates and rate"))
+            return [(None,sum(s.duration_sec for s in self.sessions if s.project==self.project.get()),quantize(Decimal(str(cfg["fee"])),cfg["currency"]))]
+        if rate is not None and any(x.project==self.project.get() and x.render_rate is not None and x.render_seconds for x in self.sessions):
+            raise ValueError("Render · "+("Vymaž prepis sadzby." if self.state.settings.language=="sk" else "Clear the rate override."))
         return invoice_rows(self.sessions,self.project.get(),currency_from_label(self.currency.get()),start,end,rate)
     def refresh(self,event=None):
         try:
@@ -130,9 +144,23 @@ class InvoiceWindow:
             note=''
             if not self.override.get().strip() and any(s.project==self.project.get() and canonical(s.currency)!=canonical(currency_from_label(self.currency.get())) and (not start or datetime.fromtimestamp(s.start).date()>=start) and (not end or datetime.fromtimestamp(s.start).date()<=end) for s in self.sessions):
                 note='\n'+tr('Other currencies excluded unless you enter an invoice rate.')
-            self.summary.config(text=f'{hms(sum(x[1] for x in rows))}  ·  {money(sum((x[2] for x in rows),Decimal(0)),currency_from_label(self.currency.get()))} {tr("before tax")}'+note)
+            self.summary.config(text=('FIX  ·  ' if rows and rows[0][0] is None else '')+f'{hms(sum(x[1] for x in rows))}  ·  {money(sum((x[2] for x in rows),Decimal(0)),currency_from_label(self.currency.get()))} {tr("before tax")}'+note)
         except (ValueError,ArithmeticError) as e: self.summary.config(text=str(e))
     def export(self):
+        st = self.state
+        sk = st.settings.language == 'sk'
+        if st.review.error or st.save_pending or st.checkpoint_unsaved or st.settings_unsaved:
+            messagebox.showerror("Stintory", "Over uloženie údajov." if sk else "Check storage errors before exporting.",parent=self.win)
+            return
+        if self.sessions != list(st.sessions) or self.policies!=st.settings.policies:
+            messagebox.showinfo("Stintory", "História sa zmenila. Otvor faktúru znova." if sk else "History changed. Reopen this invoice.",parent=self.win)
+            return
+        if st.review.pending or st.current:
+            text = (("Na kontrolu " if sk else "Pending review ") + hms(st.review.total)
+                    + (" · Otvorená relácia " if sk else " · Open session ") + hms(st.elapsed)
+                    + ("\nExportovať iba uložené relácie?" if sk else "\nExport saved sessions only?"))
+            if not messagebox.askyesno("Stintory", text, parent=self.win, default="no"):
+                return
         try:
             f={k:v.get().strip() for k,v in self.vars.items()};f.update({k:t.get('1.0','end-1c').strip() for k,t in self.texts.items()})
             from .i18n import code_for

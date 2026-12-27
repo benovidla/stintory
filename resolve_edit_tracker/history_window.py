@@ -40,6 +40,10 @@ class HistoryWindow:
         win.protocol("WM_DELETE_WINDOW", self._close)
         set_window_icon(win)
 
+        from .studio import filters
+        self.filters=filters(win,self.app,self.refresh)
+        self.summary=ttk.Label(win,padding=6)
+        self.summary.pack(fill='x')
         cols = ("when", "project", "duration", "earnings", "note")
         frame = ttk.Frame(win)
         frame.pack(fill="both", expand=True)
@@ -104,14 +108,18 @@ class HistoryWindow:
     def refresh(self):
         if self.win is None:
             return
+        from .business import within
+        try:project,a,b=self.filters()
+        except ValueError:return
         keep = set(self.tree.selection())
         self.tree.delete(*self.tree.get_children())
         rows = sorted(self.app.sessions, key=lambda s: s.start, reverse=True)
+        self.filtered=rows=[s for s in rows if (not project or project==s.project) and within(s.start,a,b)]
         for s in rows:
             note = "manual entry" if (not s.note and s.manual) else s.note
             self.tree.insert("", "end", iid=s.id, values=(
                 fmt.session_date(s.start), s.project, fmt.hms(s.duration_sec),
-                fmt.money(s.earnings, s.currency), note))
+                'FIX' if self.app.settings.policies.get(s.project,{}).get('fixed') else fmt.money(s.earnings, s.currency), note))
         still = [i for i in keep if self.tree.exists(i)]
         if still:
             self.tree.selection_set(still)
@@ -120,7 +128,12 @@ class HistoryWindow:
         self._sync_buttons()
 
     def _sync_buttons(self):
+        from .business import report
         n = len(self.tree.selection())
+        def total(rows):
+            sec,cash=report(rows,self.app.settings)
+            return f'{len(rows)} ×   {fmt.hms(sec)}   ·   {cash}'
+        self.summary.config(text=total(self.filtered)+('      ✓   '+total(self._selected()) if n else ''))
         self.btn_edit.state(["!disabled"] if n == 1 else ["disabled"])
         self.btn_del.state(["!disabled"] if n >= 1 else ["disabled"])
 
@@ -165,7 +178,8 @@ class HistoryWindow:
         if path:
             try:
                 with open(path, "w", encoding="utf-8-sig", newline="") as f:     # BOM so Excel shows € correctly
-                    f.write(self.app.export_csv())
+                    from .csvio import export_csv
+                    f.write(export_csv(self.filtered,self.app.settings.policies))
             except OSError as e:
                 messagebox.showerror(tr("Export failed"), str(e), parent=self.win)
 
@@ -177,7 +191,7 @@ class HistoryWindow:
         TimesheetDialog(self.win, self.app, self._export_timesheet)
 
     def _export_timesheet(self, rng):
-        html = build_html(self.app.sessions, rng, self.app.settings.currency)
+        html = build_html(self.app.sessions, rng, self.app.settings.currency,self.app.settings.policies)
         name = (rng.project or "all-projects").replace(" ", "-")
         path = filedialog.asksaveasfilename(parent=self.win, defaultextension=".html",
                                             initialfile="timesheet-%s.html" % name,

@@ -1,26 +1,57 @@
-STINTORY 1.0.0
+STINTORY 1.1.0   /   Windows
 
-Vyber iba jeden režim na svojom systéme. Pred aktualizáciou ukonči starý tracker a Resolve. Daj pozor, aby si inštalačný priečinok neskôr nepremiestnil.
-
-WINDOWS: Nainštaluj Python 3.12 z python.org, aj tkinter a pip. Spusť setup_linked.bat (iba s Resolve) alebo setup_resident.bat (na pozadí po prihlásení). Linked: upravená ikona Resolve na ploche spúšťa Stintory hneď; ostatné skratky a panel úloh využijú krátku kontrolu cez Plánovač úloh približne každú minútu. Ak Resolve nebeží, kontrola ihneď skončí, tracker neostáva spustený. DISABLE-LINKED-CHECK.bat vypne kontrolu a ponechá iba spúšťanie cez upravenú skratku. Dáta ostávajú v %APPDATA%\ResolveEditTracker. Disable_auto.bat odstráni autostart a obnoví skratku. Review_history.bat otvorí históriu bez merania; pred spustením Resolve ju zavri.
-
-MACOS: Nainštaluj Python 3.12 z python.org (architektúra ako Resolve). Otvor Terminal v rozbalenom adresári a použi bash setup_linked.command alebo bash setup_resident.command. Linked vytvorí ~/Applications/DaVinci Resolve + Stintory.app; túto ikonu si pripni do Docku. Resident vytvorí Stintory.app a LaunchAgent. Disable_login.command vypne autostart. Dáta: ~/Library/Application Support/Stintory. Aplikácia je zatiaľ beta a macOS integrácia nebola natívne otestovaná.
-
-RESOLVE STUDIO: Preferences → System → General → External scripting using → Local, reštartuj Resolve. Spusť demo cez try_demo.bat / try_demo.command (na Macu po setup).
-
-JAZYK: Preferences → Appearance → Language. Zmena rozhrania je okamžitá bez reštartu. Invoice language je predvolený jazyk PDF, dá sa zmeniť aj v exporte konkrétnej faktúry. Na výber je 20 jazykov. Časť technických hlášok a HTML/CSV ostáva v angličtine.
-
-FAKTÚRA: Vyber projekt, menu, dodávateľa, klienta, číslo, splatnosť, DPH, platbu a voliteľne obdobie. Export vyberá uložené relácie podľa dátumu ich začiatku. Pred odoslaním skontroluj údaje a daňové náležitosti.
-
-GITHUB: Pozri anglické README a samostatný publikačný návod pre správcu. Zdrojové balíky sú beta, nie predkompilované podpísané .exe/.app. MIT LICENSE a CREDITS musia ostať v repozitári.
-
-MENA: Settings → Billing → Currency. Automaticky podľa jazyka a kompatibilného regiónu, alebo ručne. Výber zobrazuje kód a symbol, napr. CZK (Kč), EUR (€). Pri prvej voľbe novej meny nastav hodinovú sadzbu (začína na 0). Pri návrate k pôvodnej mene sa obnovia jej sadzby. Existujúce dáta aj bežiaca relácia si ponechajú pôvodnú sadzbu a menu. Pri faktúre vyber menu; prázdna voliteľná sadzba použije iba relácie v tej mene. Ak chceš fakturovať všetok čas v inej mene, zadaj do faktúry novú hodinovú sadzbu. Nejde o kurzový prepočet.
-
-OPRAVA LINKED (Windows): REPAIR-LINKED.bat znovu prepojí skratku bez inštalácie knižníc; pri chybe pozri setup-linked.log.
-
-FARBY: 8 paliet; systémová téma bola odstránená. Staré nastavenie System prejde na Emerald.
-
-PREHĽAD: Ikona Stintory na ploche (alebo run.bat / review_history.command) otvori prehlad aj bez Resolve. V Linked rezime sa po zatvoreni samostatne otvoreneho prehladu aplikacia ukonci. Ak medzitym spustis Resolve, zacne merat automaticky. Skryt do listy je v hlavnom okne aj mini casovaci; pri aktivnom Resolve meranie pokracuje. Klikni na ikonu Stintory pri hodinach alebo otvor skratku Stintory znova.
-
-KOMPATIBILITA: Zapisuje zistenu verziu Resolve do debug.log. Nefunkcne povinne API pozastavi meranie; neznama stranka Resolve sa automaticky nepocita. Nove verzie Resolve nie su garantovane.
-
+Pri novej inštalácii nastav pred začiatkom práce vlastnú sadzbu. Predvolená je nula.
+1. Zavri Resolve aj Stintory vrátane ikony pri hodinách. Skopíruj celý priečinok
+   %APPDATA%\ResolveEditTracker na bezpečné miesto. Pôvodný nechaj na mieste.
+2. ZIP rozbaľ do nového trvalého priečinka. Spusti INSTALL.bat. Odporúčaný je
+   Python 3.12 s Tk a pip. Na inštaláciu závislostí treba internet.
+3. Otvor Resolve Studio upravenou skratkou na ploche. V Preferences → System
+   → General má byť External scripting using nastavené na Local. Po zmene
+   reštartuj Resolve. Skontroluj staré projekty, časy, sadzby a stav pauzy.
+4. V Overview nájdeš výber režimu. Linked je predvolený. Oba prepínače sú
+   pri prvom spustení zapnuté. Prepojená skratka na ploche spustí Stintory hneď.
+   Pre pôvodnú ikonu na paneli úloh a ponuku Štart inštalátor obnoví krátku
+   kontrolu v Plánovači úloh každú minútu. Keď Resolve nebeží, kontrola skončí.
+   Po spustení cez panel môže chýbať prvá minúta práce. Pred strihom si over
+   stav merania. Vypnutím Start with Resolve zablokuješ automatický štart.
+   DISABLE-LINKED-CHECK.bat odstráni pravidelnú kontrolu. Obnovíš ju cez
+   REPAIR-LINKED.bat po ukončení oboch aplikácií. Po inštalácii priečinok nepresúvaj.
+5. Close with Resolve vypni, ak chceš po skončení strihu zostať v prehľade.
+   Zatvorenie Resolve ukončí meranie projektu aj pri vypnutom prepínači.
+   Pri zapnutom počká približne 9 sekúnd, na zatvorenie otvorených dialógov
+   a pri aktívnom paneli aj na uplynutie 90 s od posledného vstupu.
+   X na paneli spravidla skryje okno. Na úplné ukončenie použi Quit v tray.
+   Pri Resident sa Stintory spustí s prihlásením Windows. Návrat na Linked
+   tento štart vypne a pri zatvorenom Resolve ukončí aj aplikáciu.
+6. V Projects vyber projekt a otvor Pricing (Cena a stav). Hodinová cena je
+   predvolená. Fixná suma je voliteľná, platí na celý projekt, nie na každú
+   reláciu. FIX vo filtrovanom období znamená, že suma nie je rozdelená
+   medzi dni. Celú sumu uvidíš pri projekte alebo v Reports → All time.
+   Faktúra s FIX vyžaduje celé obdobie bez ručnej zmeny sadzby. Aplikácia
+   neeviduje úhrady. Pred opakovaným exportom over, čo si už fakturoval.
+7. Hodinová sadzba a sadzba renderovania platia pre nové relácie. Pre zmenu
+   uprostred práce meranie pozastav, ulož sadzbu a pokračuj. Pri zmene meny
+   nastav aj vlastnú sadzbu renderu v novej mene, kým chýba, je nulová.
+   Čas z fronty API je informatívny. Do odmeny vstúpi len render zachytený
+   počas merania a nahrádza príslušnú časť práce. Windows bez potvrdenia
+   nerozlíši render od strihu. Také úseky pri odlišnej sadzbe skontroluj
+   ručne. Potvrdenie v Review time priradí súčasnú hodinovú sadzbu práce.
+8. Rozpočet vyhodnocuje odpracované hodiny a hodnotu práce podľa sadzieb
+   v mene rozpočtu. Nula limit vypne. Stav Completed alebo Archived slúži
+   na filtrovanie. Súkromný projekt vylúč cez Ignore, prípadne použi Pause.
+9. Pred fakturáciou pozastav meranie a prejdi Review time. Potvrď len prácu
+   pre správny projekt. Skontroluj prípadné prekryvy s ručnými zápismi.
+   Bez názvu projektu, pri nečinnosti počas výpadku od 30 s, prepnutí okna,
+   dlhom zamrznutí alebo pri spánku môže čas chýbať. Ak je v zozname čo
+   i len jeden ignorovaný projekt, záložné meranie sa vypína kvôli súkromiu.
+   Percentá zdroja a časový denník nie sú zárukou úplnosti. Projekty sa
+   naďalej zoskupujú podľa názvu. Pre rôznych klientov voľ odlišné názvy.
+10. Backups zálohuje uložené relácie, nie celú inštaláciu. Uchováva sa
+    14 denných súborov a manuálne kópie. Obnova vyžaduje pauzu a potvrdzuje
+    nahradenie histórie. Plná záloha zahŕňa celý zatvorený dátový priečinok
+    vrátane history.sqlite3, settings.json, current.json, render_jobs.json
+    a foreground-review. Súbor sessions.json je kompatibilná kópia. Ak už
+    existuje databáza, načítava sa ona. Starú verziu s novou nestriedaj.
+11. Otestuj 20 minút so stopkami, prechod medzi dvoma projektmi, pauzu,
+    render a ukončenie s oboma voľbami. Na porovnanie použi CHECK-TRACKING.bat
+    až po uložení práce. Kým neoveríš výsledky, zapisuj čas aj samostatne.

@@ -1,21 +1,24 @@
 """Transactional JSON history and checkpoint storage, compatible with older Stintory."""
 import copy
+from pathlib import Path
+from . import vault
 import os
 from .models import Session
 from .util import data_dir, read_json, write_json_atomic, Log
 
 
 class SessionStore:
-    def __init__(self, directory=None):
+    def __init__(self, directory=None, readonly=False):
         self.directory = directory or data_dir()
-        os.makedirs(self.directory, exist_ok=True)
+        if not readonly: os.makedirs(self.directory, exist_ok=True)
         self.sessions_path = os.path.join(self.directory, 'sessions.json')
         self.current_path = os.path.join(self.directory, 'current.json')
         self.settings_path = os.path.join(self.directory, 'settings.json')
         self.sessions = []
         self._last_checkpoint = None
         self.version = 0
-        if os.path.exists(self.sessions_path):
+        self.db_path=Path(self.directory)/"history.sqlite3"
+        if not self.db_path.exists() and os.path.exists(self.sessions_path):
             data = read_json(self.sessions_path)
             if not isinstance(data,list):
                 raise RuntimeError(f'Cannot read history. The original file was left unchanged: {self.sessions_path}')
@@ -25,19 +28,50 @@ class SessionStore:
             except (AttributeError,KeyError,ValueError,TypeError,OverflowError,OSError) as e:
                 raise RuntimeError(f'History validation failed. The original file was left unchanged: {self.sessions_path}') from e
 
-    def _commit(self, arr):
+        if readonly:
+            if self.db_path.exists():
+                from contextlib import closing
+                import sqlite3
+                try:
+                    with closing(sqlite3.connect(self.db_path.resolve().as_uri()+'?mode=ro',uri=True)) as db:
+                        self.sessions=vault.check(db)
+                except sqlite3.Error as exc:raise OSError(str(exc)) from exc
+            return
+        self.sessions=vault.initialize(Path(self.directory),self.sessions)
+        # Regenerate a missing or interrupted compatibility export from SQLite.
+        if self.sessions or os.path.exists(self.sessions_path):
+            rows=[s.to_json() for s in self.sessions]
+            if read_json(self.sessions_path)!=rows:
+                if os.path.exists(self.sessions_path):
+                    import time,shutil
+                    shutil.copyfile(self.sessions_path,self.sessions_path+'.preserved-'+str(time.time_ns()))
+                write_json_atomic(self.sessions_path,rows)
+        self.backup_error=False
+        self.daily()
+
+    def daily(self):
+        try:
+            vault.snapshot(Path(self.directory))
+            self.backup_error=False
+        except (OSError,ValueError):
+            self.backup_error=True
+
+    def _commit(self, arr,append=False):
         # Validate and write first: failed storage must not update memory/version.
         items=list(arr)
         if len({s.id for s in items})!=len(items): raise ValueError('Duplicate session IDs')
         payload=[s.validate().to_json() for s in items]
-        write_json_atomic(self.sessions_path,payload)
+        with vault.database(self.db_path) as db:
+            if not append: db.execute('DELETE FROM history')
+            vault.insert(db,items[-1:] if append else items)
+            write_json_atomic(self.sessions_path,payload)
         self.sessions=items
         self.version+=1
 
     def append(self, session):
         # Idempotent for retry after a crash between history write and checkpoint removal.
         if any(s.id==session.id for s in self.sessions): return
-        self._commit(self.sessions+[copy.deepcopy(session)])
+        self._commit(self.sessions+[copy.deepcopy(session)],append=True)
 
     def replace_all(self, arr):
         self._commit(sorted(copy.deepcopy(arr),key=lambda s:s.start))

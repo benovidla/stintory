@@ -16,13 +16,15 @@ def migrate_legacy():
     old_data=HOME/'Library/Application Support/CutSync'
     if old_data.exists() and DATA.exists():
         raise RuntimeError('Both old and new data folders exist. Back them up and reconcile them before upgrading; neither was changed.')
+    # Moving (not copying into) an empty destination retains every old user file.
+    # The supported installer takes a verified backup before reaching this point.
+    if old_data.exists():
+        DATA.parent.mkdir(parents=True,exist_ok=True)
+        old_data.rename(DATA)
     old_agent=HOME/'Library/LaunchAgents/org.cutsync.tracker.plist'
     if old_agent.exists():
         subprocess.run(['/bin/launchctl','bootout',GUI,str(old_agent)],check=False,capture_output=True)
         old_agent.unlink()
-    if old_data.exists():
-        DATA.parent.mkdir(parents=True,exist_ok=True)
-        old_data.rename(DATA)
     # Old launcher icons may be removed manually after successful upgrade.
 
 def unload():
@@ -52,6 +54,11 @@ def bundle(name, command, resolve=False):
 
 def install(mode):
     if sys.platform!='darwin': raise SystemExit('This installer requires macOS.')
+    # Direct calls to this helper also need safety checks. setup_mac.command has
+    # already done its preflight before creating/installing the Python venv.
+    if os.environ.get('STINTORY_UPGRADE_PREFLIGHT_DONE') != '1':
+        from preserve_user_data import prepare_upgrade
+        prepare_upgrade(platform='macos')
     migrate_legacy()
     APPS.mkdir(exist_ok=True);DATA.mkdir(parents=True,exist_ok=True)
     unload()

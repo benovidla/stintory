@@ -51,3 +51,14 @@ class LinkedTaskTests(unittest.TestCase):
     def test_sid_parsing(self):
         with patch('linked_task.subprocess.check_output',return_value=b'"machine\\name","S-1-5-21-123"\r\n'):
             self.assertEqual(linked_task.user_sid(Path('C:/Windows')),'S-1-5-21-123')
+
+    def test_scheduled_respects_switch(self):
+        with patch("resolve_edit_tracker.launch.enabled",return_value=False),patch("resolve_edit_tracker.winapi.acquire_single_instance") as mutex:
+            main(["--scheduled","--with-resolve"])
+            main(["--linked-launch","--with-resolve","--wait-resolve"])
+            mutex.assert_not_called()
+
+    def test_resident_skips_scheduled_launch(self):
+        with patch("resolve_edit_tracker.launch.enabled",return_value=True),patch.object(Path,"exists",return_value=True),patch.object(Path,"read_text",return_value="resident"),patch("resolve_edit_tracker.winapi.resolve_process_running",return_value=True),patch("resolve_edit_tracker.winapi.acquire_single_instance") as mutex:
+            main(["--scheduled","--with-resolve"])
+            mutex.assert_not_called()

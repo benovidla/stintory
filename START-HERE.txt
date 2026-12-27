@@ -1,0 +1,5 @@
+Stintory 1.1.0
+Quit both apps and back up your data directory before upgrading. Keep this folder in a permanent location.
+Windows - INSTALL.bat (Linked by default, change modes in Overview)
+macOS - bash INSTALL.command (select a mode during installation)
+See README.md for requirements and testing status. Set your hourly rate before the first session.

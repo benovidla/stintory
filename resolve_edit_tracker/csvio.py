@@ -7,14 +7,14 @@ from .models import Session
 from .currencies import canonical, CURRENCIES, ALIASES
 
 
-def export_csv(sessions):
+def export_csv(sessions,policies=None):
     """Columns match the original Resolve script: Date, Duration, Earnings, Note."""
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(["Date", "Duration", "Earnings", "Note"])
     for s in sorted(sessions, key=lambda x: x.start):
         w.writerow([fmt.session_date(s.start), fmt.hms(s.duration_sec),
-                    fmt.money(s.earnings, s.currency), safe_cell(s.note)])
+                    'FIX' if (policies or {}).get(s.project,{}).get('fixed') else fmt.money(s.earnings, s.currency), safe_cell(s.note)])
     return out.getvalue()
 
 

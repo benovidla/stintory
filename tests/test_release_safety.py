@@ -32,7 +32,7 @@ class ReleaseSafetyTests(unittest.TestCase):
             self.assertEqual(s.sessions,[])
     def test_invalid_settings(self):
         s=models.Settings.from_json({'rate':'nan','projectRates':{'A':'Infinity','B':-2,'C':12},'idleMinutes':999})
-        self.assertEqual(s.rate,25);self.assertEqual(s.projectRates,{'C':12});self.assertEqual(s.idleMinutes,240)
+        self.assertEqual(s.rate,0);self.assertEqual(s.projectRates,{'C':12});self.assertEqual(s.idleMinutes,240)
     def test_history_corruption_preserved(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'sessions.json';p.write_bytes(b'{bad')

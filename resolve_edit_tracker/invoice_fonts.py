@@ -50,8 +50,10 @@ def _font_candidates(language,strong):
     elif language in ('hi','bn'):
         add(windows,['NirmalaB.ttf','Nirmala.ttf'] if strong else ['Nirmala.ttf','NirmalaB.ttf']);add(windows,['mangal.ttf','vrinda.ttf'])
         add(mac,['KohinoorDevanagari.ttc','KohinoorBangla.ttc']);add(supplemental,['Devanagari Sangam MN.ttc','Bangla Sangam MN.ttc','Arial Unicode.ttf'])
+        add(linux/'truetype/noto',['NotoSansDevanagari-Regular.ttf','NotoSansBengali-Regular.ttf','NotoSansDevanagari-Bold.ttf','NotoSansBengali-Bold.ttf'])
         add(linux/'truetype/freefont',['FreeSansBold.ttf' if strong else 'FreeSans.ttf','FreeSerif.ttf'])
     elif language in ('ar','ur'):
+        add(linux/'truetype/noto',['NotoSansArabic-Regular.ttf','NotoNaskhArabic-Regular.ttf','NotoNastaliqUrdu-Regular.ttf'])
         add(windows,['arialbd.ttf' if strong else 'arial.ttf','tahoma.ttf','segoeui.ttf']);add(mac,['GeezaPro.ttc','SFArabic.ttf']);add(supplemental,['Arial.ttf','Arial Unicode.ttf'])
     add(windows,['segoeuib.ttf' if strong else 'segoeui.ttf','arialbd.ttf' if strong else 'arial.ttf','Nirmala.ttf','msyh.ttc','meiryo.ttc','malgun.ttf'])
     add(supplemental,['Arial Bold.ttf' if strong else 'Arial.ttf','Arial Unicode.ttf','Devanagari Sangam MN.ttc','Bangla Sangam MN.ttc'])

@@ -17,10 +17,15 @@ if getattr(sys, "frozen", False) and not os.path.exists(PROBE_PATH):
 
 
 class ResolveMonitor:
-    def __init__(self, on_update, python_path="", simulate=False):
+    def __init__(self, on_update, python_path="", simulate=False, queue_only=False, on_queue=None):
         self._on_update = on_update              # called from a worker thread
         self._python_path = python_path
         self._simulate = simulate
+        self._queue_only = queue_only
+        self._on_queue = on_queue
+        self._queue_busy = False
+        self._queue_after = 0
+        self._hangs = 0
         self._stopped = threading.Event()
         self._proc = None
         self._thread = None
@@ -39,6 +44,7 @@ class ResolveMonitor:
         self._stopped.set()
         # Detach callbacks before workers exit so they cannot retain or call Tk objects.
         self._on_update = None
+        self._on_queue = None
         p = self._proc
         if p is not None and p.poll() is None:
             try:
@@ -50,7 +56,9 @@ class ResolveMonitor:
     # ---------------------------------------------------------------- command
 
     def _command(self):
-        args = ["--simulate"] if self._simulate else []
+        args = ["--simulate"] if self._simulate else (["--render-queue"] if self._queue_only else [])
+        if self._on_queue and not self._simulate and not self._queue_only:
+            args.append("--combined")
         if self._python_path:
             if os.path.isfile(self._python_path):
                 return [self._python_path, "-u", PROBE_PATH] + args, None
@@ -79,6 +87,8 @@ class ResolveMonitor:
                 continue
             try:
                 env = dict(os.environ)
+                env["STINTORY_QUEUE_AFTER"] = str(self._queue_after)
+                self._queue_busy = False
                 env["STINTORY_PARENT_PID"] = str(os.getpid())
                 env.pop("PYTHONPATH", None)
                 env.pop("PYTHONHOME", None)        # a wrong PYTHONHOME makes python die at startup
@@ -93,16 +103,21 @@ class ResolveMonitor:
                 continue
 
             proc = self._proc
-            self._last_good = time.time()
+            self._last_good = time.monotonic()
             got_line = threading.Event()
+            timeout = 6 if not self._queue_only else 12
             readers=[threading.Thread(target=self._read_stdout, args=(proc, got_line), daemon=True), threading.Thread(target=self._read_stderr, args=(proc,), daemon=True)]
             for reader in readers: reader.start()
 
             while not self._stopped.is_set() and proc.poll() is None:
                 self._stopped.wait(1.0)
-                if time.time() - self._last_good > 12:
+                # A busy Resolve may block through multiple restarts. Allow the
+                # next handshake to finish without giving stale samples credit.
+                budget = (timeout if got_line.is_set() else 12) * (2 ** min(self._hangs, 2))
+                if time.monotonic() - self._last_good > min(45, budget):
+                    self._hangs += 1
                     self._report(models.probe_unavailable("no response from the tracker helper, restarting"))
-                    Log.write("probe silent for 12s, restarting")
+                    Log.write(("render" if self._queue_only else "editing") + " probe silent, restarting")
                     try:
                         proc.kill()
                     except OSError:
@@ -118,12 +133,15 @@ class ResolveMonitor:
                 if pipe is not None: pipe.close()
             if self._stopped.is_set():
                 break
+            if self._queue_busy:
+                self._queue_after = time.monotonic() + 120
+                Log.write("Deliver call interrupted. Prioritizing editing for 120s.")
             self._report(models.probe_unavailable("Resolve helper disconnected; reconnecting"))
             if not got_line.is_set():
                 self._failures += 1
                 if self._failures >= 4:
                     self._report(models.probe_unavailable("the tracker helper keeps quitting unexpectedly (see debug.log)"))
-            self._stopped.wait(3)
+            self._stopped.wait(.5 if got_line.is_set() else 3)
 
     def _read_stdout(self, proc, got_line):
         buf = b""
@@ -138,12 +156,27 @@ class ResolveMonitor:
                 if not line:
                     continue
                 try:
-                    status = ResolveStatus.from_dict(json.loads(line.decode("utf-8", "replace")))
+                    packet = json.loads(line.decode("utf-8", "replace"))
+                    if packet.get("channel") == "queue_start":
+                        self._queue_busy = True
+                        continue
+                    status = ResolveStatus.from_dict(packet)
                 except (ValueError, AttributeError):
                     continue
+                if packet.get("channel") == "queue":
+                    self._queue_busy = False
+                    callback = self._on_queue
+                    if callback and not self._stopped.is_set():
+                        try:
+                            callback(status, self._connection_state(status))
+                        except Exception:
+                            Log.write("Queue callback failed")
+                    continue
+                if status.running and status.api_ok and status.project:
+                    self._hangs = 0
                 got_line.set()
                 self._failures = 0
-                self._last_good = time.time()
+                self._last_good = time.monotonic()
                 if status.transient_error:
                     self._report(models.api_unavailable("Resolve temporarily unavailable; reconnecting"))
                     continue

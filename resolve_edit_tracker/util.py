@@ -88,7 +88,7 @@ class Log:
 
     @classmethod
     def write(cls, message):
-        line = "[%s] %s\n" % (datetime.now().strftime("%H:%M:%S.%f")[:-3], message)
+        line = "[%s] %s\n" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3], message)
         with cls._lock:
             try:
                 p = cls.path()

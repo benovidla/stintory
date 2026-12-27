@@ -14,6 +14,16 @@ if errorlevel 1 (
   exit /b 1
 )
 
+echo.
+echo === Preserving your previous Stintory history ===
+python "%~dp0scripts\preserve_user_data.py" --platform windows
+if errorlevel 1 (
+  echo.
+  echo Installation cancelled because your history could not be backed up safely.
+  echo No existing Stintory data has been deleted. Quit Stintory and try again.
+  pause
+  exit /b 1
+)
 python -m resolve_edit_tracker --version
 echo.
 echo === pip ===
@@ -66,9 +76,6 @@ if errorlevel 1 (
 echo.
 python -c "import reportlab; print('PDF export OK')" || goto failed
 if /i "%~1"=="resident" goto resident
-if /i "%~1"=="linked" goto linked
-choice /c LR /m "Launch mode: [L]inked to Resolve or [R]esident at login"
-if errorlevel 2 goto resident
 :linked
 echo === Resolve-only launch ===
 python "%~dp0setup_linked.py"
@@ -77,11 +84,11 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo ALL GOOD. Desktop shortcut starts immediately; other launch paths within about one minute.
+echo ALL GOOD. Desktop shortcut starts immediately; taskbar launches are checked every minute.
 pause
 exit /b 0
 :resident
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0link_resolve.ps1" -Restore || goto failed
+python "%~dp0setup_linked.py" || goto failed
 >launch-mode.txt echo resident
 python -m resolve_edit_tracker --enable-resident || goto failed
 cscript //nologo "%~dp0make_shortcut.vbs" || goto failed
